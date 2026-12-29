@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Gitar Hero Nusantara - Developer Edition v5.0</title>
+  <meta name="description" content="Game gitar ritme interaktif full-arrangement dengan sintesis gitar listrik high-gain Karplus-Strong + cabinet EQ + delay, lagu viral Indo & internasional, filter pencarian, dan Developer Mode." />
+  <style>
+    :root {
+      --bg: #09090f;
+      --panel: #131320;
+      --text: #f4f4f8;
+      --muted: #9aa0b4;
+      --accent: #a855f7;
+      --cyan: #22d3ee;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: radial-gradient(circle at top, #1b1130 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px;
+      gap: 10px;
+    }
+    .topbar {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+    .badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: rgba(168,85,247,.18);
+      border: 1px solid rgba(168,85,247,.45);
+      color: #e9d5ff;
+      cursor: pointer;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    input, select, button {
+      background: #1d1d30;
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    input { cursor: text; min-width: 170px; }
+    button.primary {
+      background: linear-gradient(135deg, #9333ea, #06b6d4);
+      border: none;
+      font-weight: 700;
+    }
+    button.active-filter { background: #7e22ce; border-color: #c084fc; }
+    .hud {
+      width: 100%;
+      max-width: 720px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+    .stat {
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 10px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+    .stat small { display: block; color: var(--muted); font-size: 11px; }
+    .stat strong { font-size: 15px; color: var(--cyan); }
+    canvas {
+      width: 100%;
+      max-width: 720px;
+      height: 430px;
+      background: #07070c;
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 14px;
+      display: block;
+    }
+    .lanes {
+      width: 100%;
+      max-width: 720px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .lane-btn {
+      padding: 14px 0;
+      font-size: 16px;
+      font-weight: 800;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.16);
+    }
+    .lane-btn.active { transform: translateY(2px); filter: brightness(1.35); }
+    .dev-panel {
+      display: none;
+      width: 100%;
+      max-width: 720px;
+      background: #101622;
+      border: 1px solid rgba(34,211,238,.45);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 13px;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .dev-panel.open { display: flex; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:8px;">
+      <strong>Gitar Hero Nusantara</strong>
+      <button id="devBadge" class="badge" title="Klik 3x atau Ctrl+Shift+D">v5.0 DEV &lt;/&gt;</button>
+    </div>
+    <div class="controls">
+      <input id="searchInput" type="search" placeholder="Cari lagu / artis..." />
+      <button class="filter-btn active-filter" data-region="ALL">Semua</button>
+      <button class="filter-btn" data-region="INDO">Indo</button>
+      <button class="filter-btn" data-region="LUAR">Luar</button>
+      <select id="songSelect"></select>
+      <select id="toneSelect">
+        <option value="electric">Listrik (High-Gain)</option>
+        <option value="acoustic">Akustik</option>
+      </select>
+      <button id="gainBtn" type="button">High-Gain</button>
+      <button id="startBtn" class="primary" type="button">Mulai</button>
+    </div>
+  </div>
+
+  <div class="hud">
+    <div class="stat"><small>Skor</small><strong id="scoreEl">0</strong></div>
+    <div class="stat"><small>Combo</small><strong id="comboEl">0</strong></div>
+    <div class="stat"><small>Akurasi</small><strong id="accEl">100%</strong></div>
+    <div class="stat"><small>Bagian</small><strong id="secEl">INTRO</strong></div>
+    <div class="stat"><small>Status</small><strong id="judgeEl">READY</strong></div>
+  </div>
+
+  <div id="devPanel" class="dev-panel">
+    <span><strong>Mod Khusus Dev</strong> (<code>Ctrl+Shift+D</code>)</span>
+    <label><input type="checkbox" id="autoPlayChk" /> Autoplay</label>
+    <label><input type="checkbox" id="godModeChk" /> God Mode</label>
+    <label><input type="checkbox" id="hitboxChk" /> Hitbox</label>
+    <label>Speed <input type="range" id="speedRange" min="0.5" max="1.8" step="0.1" value="1" /></label>
+    <button id="exportBtn" type="button">Export JSON</button>
+  </div>
+
+  <canvas id="gameCanvas" width="720" height="430"></canvas>
+
+  <div class="lanes">
+    <button class="lane-btn" data-lane="0" style="background:#7e22ce">A</button>
+    <button class="lane-btn" data-lane="1" style="background:#0284c7">S</button>
+    <button class="lane-btn" data-lane="2" style="background:#059669">D</button>
+    <button class="lane-btn" data-lane="3" style="background:#d97706">F</button>
+  </div>
+
+  <script>
+    const NOTE_FREQ = {
+      D4: 293.66, E4: 329.63, Gb4: 369.99, G4: 392.00, A4: 440.00, B4: 493.88,
+      C5: 523.25, D5: 587.33, E5: 659.25
+    };
+
+    const SONGS = [
+      { id: 'scom', region: 'LUAR', title: "Sweet Child O' Mine", artist: "Guns N' Roses", bpm: 125, tone: 'electric', seq: [
+        ['D4',0],['D5',3],['A4',2],['G4',1],['G4',3],['A4',2],['Gb4',1],['A4',2],
+        ['E4',0],['D5',3],['A4',2],['G4',1],['D4',0],['B4',3],['A4',2],['G4',1],
+        ['A4',0],['B4',1],['D5',2],['E5',3],['D5',2],['B4',1],['A4',0],['G4',1]
+      ]},
+      { id: 'gala', region: 'INDO', title: 'Gala Bunga Matahari', artist: 'Sal Priadi', bpm: 112, tone: 'acoustic', seq: [
+        ['D4',0],['E4',1],['G4',2],['A4',3],['G4',2],['E4',1],['D4',0],['E4',1],
+        ['A4',2],['B4',3],['D5',3],['B4',2],['A4',1],['G4',1],['E4',0],['D4',0]
+      ]},
+      { id: 'komang', region: 'INDO', title: 'Komang', artist: 'Raim Laode', bpm: 110, tone: 'acoustic', seq: [
+        ['G4',0],['A4',1],['B4',2],['D5',3],['B4',2],['A4',1],['G4',0],['E4',1],
+        ['A4',1],['B4',2],['D5',3],['E5',3],['D5',2],['B4',1],['A4',1],['G4',0]
+      ]},
+      { id: 'rungkad', region: 'INDO', title: 'Rungkad', artist: 'Happy Asmara', bpm: 146, tone: 'electric', seq: [
+        ['E4',0],['G4',1],['A4',2],['B4',3],['A4',2],['G4',1],['E4',0],['D4',0],
+        ['E4',0],['A4',2],['B4',3],['D5',3],['B4',2],['A4',1],['G4',1],['E4',0]
+      ]},
+      { id: 'separuh', region: 'INDO', title: 'Separuh Aku', artist: 'NOAH', bpm: 128, tone: 'electric', seq: [
+        ['E4',0],['G4',1],['B4',2],['D5',3],['C5',2],['B4',1],['G4',1],['A4',2],
+        ['E4',0],['A4',1],['B4',2],['D5',3],['B4',2],['A4',1],['G4',1],['E4',0]
+      ]},
+      { id: 'hotel', region: 'LUAR', title: 'Hotel California', artist: 'Eagles', bpm: 112, tone: 'electric', seq: [
+        ['A4',0],['E4',1],['G4',2],['B4',3],['D5',3],['B4',2],['A4',1],['G4',0],
+        ['E4',0],['G4',1],['A4',2],['B4',3],['A4',2],['G4',1],['E4',1],['D4',0]
+      ]},
+      { id: 'apt', region: 'LUAR', title: 'APT.', artist: 'ROSE & Bruno Mars', bpm: 149, tone: 'electric', seq: [
+        ['B4',3],['G4',1],['E4',0],['G4',1],['A4',2],['B4',3],['A4',2],['G4',1],
+        ['E4',0],['A4',2],['B4',3],['D5',3],['B4',2],['A4',1],['G4',1],['E4',0]
+      ]}
+    ];
+
+    class GuitarAudio {
+      constructor() {
+        this.ctx = null;
+        this.out = null;
+        this.gainMode = 'highgain';
+      }
+      init() {
+        if (this.ctx) return;
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new Ctx();
+        this.shaper = this.ctx.createWaveShaper();
+        this.shaper.oversample = '4x';
+        this.setGainMode(this.gainMode);
+
+        this.cab = this.ctx.createBiquadFilter();
+        this.cab.type = 'lowpass';
+        this.cab.frequency.value = 3600;
+
+        this.delay = this.ctx.createDelay(0.5);
+        this.delay.delayTime.value = 0.16;
+        const fb = this.ctx.createGain();
+        fb.gain.value = 0.22;
+        const wet = this.ctx.createGain();
+        wet.gain.value = 0.2;
+
+        this.out = this.ctx.createGain();
+        this.out.gain.value = 0.65;
+
+        this.shaper.connect(this.cab);
+        this.cab.connect(this.out);
+        this.cab.connect(this.delay);
+        this.delay.connect(fb);
+        fb.connect(this.delay);
+        this.delay.connect(wet);
+        wet.connect(this.out);
+        this.out.connect(this.ctx.destination);
+      }
+      setGainMode(mode) {
+        this.gainMode = mode;
+        if (!this.shaper) return;
+        const drive = mode === 'highgain' ? 8.2 : 3.4;
+        const curve = new Float32Array(1024);
+        for (let i = 0; i < 1024; i++) {
+          const x = (i * 2) / 1024 - 1;
+          curve[i] = Math.tanh(x * drive);
+        }
+        this.shaper.curve = curve;
+      }
+      pluck(freq, mode = 'electric') {
+        this.init();
+        const sr = this.ctx.sampleRate;
+        const period = Math.max(2, Math.floor(sr / freq));
+        const len = Math.floor(sr * 0.8);
+        const buf = this.ctx.createBuffer(1, len, sr);
+        const ch = buf.getChannelData(0);
+        const ring = new Float32Array(period);
+        for (let i = 0; i < period; i++) ring[i] = Math.random() * 2 - 1;
+        let p = 0;
+        const damp = mode === 'electric' ? 0.9958 : 0.9925;
+        for (let i = 0; i < len; i++) {
+          const n = (p + 1) % period;
+          const v = 0.5 * (ring[p] + ring[n]) * damp;
+          ring[p] = v;
+          ch[i] = v;
+          p = n;
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        if (mode === 'electric') {
+          src.connect(this.shaper);
+        } else {
+          const lp = this.ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = 2200;
+          src.connect(lp);
+          lp.connect(this.out);
+        }
+        src.start();
+      }
+    }
+
+    const audio = new GuitarAudio();
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const songSelect = document.getElementById('songSelect');
+    const toneSelect = document.getElementById('toneSelect');
+    const devPanel = document.getElementById('devPanel');
+    const searchInput = document.getElementById('searchInput');
+
+    let regionFilter = 'ALL';
+    let filteredSongs = [...SONGS];
+
+    function renderSongOptions() {
+      const q = searchInput.value.trim().toLowerCase();
+      filteredSongs = SONGS.filter(s =>
+        (regionFilter === 'ALL' || s.region === regionFilter) &&
+        (!q || s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q))
+      );
+      songSelect.innerHTML = '';
+      filteredSongs.forEach((s, i) => {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = `${s.title} - ${s.artist} (${s.bpm} BPM)`;
+        songSelect.appendChild(opt);
+      });
+    }
+
+    const SECTIONS = ['INTRO', 'VERSE', 'CHORUS', 'SOLO', 'OUTRO'];
+    const HIT_Y = 365;
+    const LANE_COLORS = ['#a855f7', '#22d3ee', '#10b981', '#f59e0b'];
+    const KEYS = ['a', 's', 'd', 'f'];
+
+    let notes = [];
+    let running = false;
+    let startTime = 0;
+    let score = 0, combo = 0, hits = 0, total = 0;
+    let laneFlash = [0, 0, 0, 0];
+    let devClicks = 0;
+
+    function buildChart(song) {
+      const beatSec = 60 / song.bpm;
+      const step = beatSec * 0.5;
+      notes = [];
+      let idx = 0;
+      for (let rep = 0; rep < 3; rep++) {
+        for (const [n, lane] of song.seq) {
+          notes.push({
+            time: 1.2 + idx * step,
+            lane,
+            freq: NOTE_FREQ[n] || 440,
+            hit: false,
+            missed: false
+          });
+          idx++;
+        }
+      }
+    }
+
+    function startGame() {
+      const song = filteredSongs[Number(songSelect.value) || 0] || SONGS[0];
+      toneSelect.value = song.tone;
+      buildChart(song);
+      score = 0; combo = 0; hits = 0; total = notes.length;
+      running = true;
+      startTime = performance.now() / 1000;
+      document.getElementById('judgeEl').textContent = 'PLAY';
+      updateHud();
+    }
+
+    function updateHud(now = 0) {
+      document.getElementById('scoreEl').textContent = score;
+      document.getElementById('comboEl').textContent = combo;
+      const acc = total ? Math.round((hits / total) * 100) : 100;
+      document.getElementById('accEl').textContent = `${acc}%`;
+      const secIdx = Math.min(SECTIONS.length - 1, Math.floor(now / 12));
+      document.getElementById('secEl').textContent = SECTIONS[secIdx];
+    }
+
+    function triggerLane(lane) {
+      laneFlash[lane] = 1;
+      const speed = Number(document.getElementById('speedRange').value) || 1;
+      const now = (performance.now() / 1000 - startTime) * speed;
+      const target = notes.find(n => !n.hit && !n.missed && n.lane === lane && Math.abs(n.time - now) < 0.22);
+      if (target) {
+        target.hit = true;
+        hits++;
+        combo++;
+        score += 100 * Math.min(4, 1 + Math.floor(combo / 8));
+        document.getElementById('judgeEl').textContent = 'PERFECT';
+        audio.pluck(target.freq, toneSelect.value);
+      } else {
+        audio.pluck(NOTE_FREQ.E4, toneSelect.value);
+      }
+      updateHud(now);
+    }
+
+    function loop() {
+      const speed = Number(document.getElementById('speedRange').value) || 1;
+      const now = running ? (performance.now() / 1000 - startTime) * speed : 0;
+      const laneW = canvas.width / 4;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.04)';
+        ctx.fillRect(i * laneW, 0, laneW, canvas.height);
+        if (laneFlash[i] > 0) {
+          ctx.fillStyle = `${LANE_COLORS[i]}33`;
+          ctx.fillRect(i * laneW, 0, laneW, canvas.height);
+          laneFlash[i] = Math.max(0, laneFlash[i] - 0.08);
+        }
+      }
+
+      if (document.getElementById('hitboxChk').checked) {
+        ctx.strokeStyle = '#ef4444';
+        ctx.strokeRect(0, HIT_Y - 28, canvas.width, 56);
+      }
+
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, HIT_Y);
+      ctx.lineTo(canvas.width, HIT_Y);
+      ctx.stroke();
+
+      const autoPlay = document.getElementById('autoPlayChk').checked;
+      const godMode = document.getElementById('godModeChk').checked;
+
+      for (const n of notes) {
+        if (n.hit) continue;
+        const dt = n.time - now;
+        const y = HIT_Y - dt * 260;
+
+        if (running && autoPlay && dt <= 0.01 && dt >= -0.05) {
+          triggerLane(n.lane);
+          continue;
+        }
+
+        if (running && dt < -0.22 && !n.missed) {
+          n.missed = true;
+          if (!godMode) combo = 0;
+          document.getElementById('judgeEl').textContent = godMode ? 'GOD' : 'MISS';
+          updateHud(now);
+        }
+
+        if (y > -30 && y < canvas.height + 30) {
+          ctx.fillStyle = LANE_COLORS[n.lane];
+          ctx.beginPath();
+          ctx.roundRect(n.lane * laneW + 18, y - 14, laneW - 36, 28, 8);
+          ctx.fill();
+        }
+      }
+
+      if (running) updateHud(now);
+      if (running && notes.length && notes.every(n => n.hit || n.missed)) {
+        running = false;
+        document.getElementById('judgeEl').textContent = 'FINISH';
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    searchInput.addEventListener('input', renderSongOptions);
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        regionFilter = btn.dataset.region;
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active-filter', b === btn));
+        renderSongOptions();
+      });
+    });
+
+    document.getElementById('gainBtn').addEventListener('click', () => {
+      audio.init();
+      const next = audio.gainMode === 'highgain' ? 'crunch' : 'highgain';
+      audio.setGainMode(next);
+      document.getElementById('gainBtn').textContent = next === 'highgain' ? 'High-Gain' : 'Crunch';
+    });
+
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      const song = filteredSongs[Number(songSelect.value) || 0] || SONGS[0];
+      const blob = new Blob([JSON.stringify(song, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${song.id}-chart.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.querySelectorAll('.lane-btn').forEach(b => {
+      b.addEventListener('pointerdown', () => {
+        b.classList.add('active');
+        triggerLane(Number(b.dataset.lane));
+      });
+      const up = () => b.classList.remove('active');
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointerleave', up);
+    });
+
+    window.addEventListener('keydown', e => {
+      const k = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && k === 'd') {
+        devPanel.classList.toggle('open');
+        return;
+      }
+      const idx = KEYS.indexOf(k);
+      if (idx !== -1 && !e.repeat) triggerLane(idx);
+    });
+
+    document.getElementById('devBadge').addEventListener('click', () => {
+      devClicks++;
+      if (devClicks >= 3) {
+        devPanel.classList.toggle('open');
+        devClicks = 0;
+      }
+    });
+
+    renderSongOptions();
+    loop();
+  </script>
+</body>
+</html>
